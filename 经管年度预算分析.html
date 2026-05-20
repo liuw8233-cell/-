@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>经管年度预算 · 动态分组分析</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Microsoft YaHei', 'PingFang SC', Arial, sans-serif; background: #f0f2f5; color: #1a1a2e; }
+
+  /* ── 顶部标题 ── */
+  .header {
+    background: linear-gradient(135deg, #1a237e 0%, #283593 50%, #1565c0 100%);
+    color: #fff; padding: 18px 32px;
+    display: flex; align-items: center; gap: 12px;
+    box-shadow: 0 2px 12px rgba(0,0,0,.25);
+  }
+  .header-icon { font-size: 28px; }
+  .header h1 { font-size: 20px; font-weight: 700; letter-spacing: .5px; }
+  .header p  { font-size: 12px; opacity: .75; margin-top: 2px; }
+
+  /* ── 主体 ── */
+  .container { max-width: 1400px; margin: 0 auto; padding: 24px 20px; }
+
+  /* ── 筛选面板 ── */
+  .filter-panel {
+    background: #fff; border-radius: 12px;
+    padding: 20px 24px 16px;
+    box-shadow: 0 1px 6px rgba(0,0,0,.08);
+    margin-bottom: 20px;
+  }
+  .filter-panel h2 {
+    font-size: 14px; color: #555; font-weight: 600;
+    margin-bottom: 16px; display: flex; align-items: center; gap: 6px;
+  }
+  .filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .filter-item label { display: block; font-size: 12px; color: #888; margin-bottom: 6px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+  .select-wrap { position: relative; }
+  .select-wrap::after { content: '▾'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: #999; pointer-events: none; font-size: 12px; }
+
+  select[multiple] {
+    width: 100%; border: 1.5px solid #e0e0e0; border-radius: 8px;
+    padding: 6px 8px; font-size: 13px; color: #333;
+    background: #fafafa; outline: none; transition: border .2s;
+    cursor: pointer; appearance: none;
+  }
+  select[multiple]:focus { border-color: #3f51b5; background: #fff; box-shadow: 0 0 0 3px rgba(63,81,181,.12); }
+  select[multiple] option { padding: 5px 8px; border-radius: 4px; }
+  select[multiple] option:checked { background: #e8eaf6; color: #1a237e; font-weight: 600; }
+
+  .filter-actions { margin-top: 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .btn { padding: 8px 18px; border: none; border-radius: 7px; font-size: 13px; cursor: pointer; font-weight: 600; transition: all .15s; }
+  .btn-primary { background: #3f51b5; color: #fff; }
+  .btn-primary:hover { background: #303f9f; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(63,81,181,.35); }
+  .btn-ghost { background: #f5f5f5; color: #555; border: 1px solid #e0e0e0; }
+  .btn-ghost:hover { background: #eeeeee; }
+  .filter-hint { font-size: 12px; color: #aaa; }
+
+  /* ── 分组维度控制 ── */
+  .group-panel {
+    background: #fff; border-radius: 12px; padding: 16px 24px;
+    box-shadow: 0 1px 6px rgba(0,0,0,.08); margin-bottom: 20px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .group-panel span { font-size: 13px; font-weight: 600; color: #555; white-space: nowrap; }
+  .dim-tag {
+    padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600;
+    cursor: pointer; border: 2px solid transparent; transition: all .15s; user-select: none;
+  }
+  .dim-tag.active   { background: #3f51b5; color: #fff; border-color: #3f51b5; }
+  .dim-tag.inactive { background: #f5f5f5; color: #777; border-color: #e0e0e0; }
+  .dim-tag:hover:not(.active) { background: #e8eaf6; color: #3f51b5; border-color: #c5cae9; }
+  .group-tip { font-size: 11px; color: #aaa; margin-left: auto; }
+
+  /* ── 数字大盘 ── */
+  .digital-board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: auto auto;
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+
+  /* 数字盘主卡 */
+  .dash-card {
+    border-radius: 16px;
+    padding: 22px 24px 18px;
+    position: relative;
+    overflow: hidden;
+    transition: transform .2s, box-shadow .2s;
+  }
+  .dash-card:hover { transform: translateY(-3px); box-shadow: 0 8px 32px rgba(0,0,0,.25); }
+
+  /* 左上角装饰圆 */
+  .dash-card::before {
+    content: '';
+    position: absolute;
+    top: -20px; left: -20px;
+    width: 90px; height: 90px;
+    border-radius: 50%;
+    opacity: .12;
+  }
+  .dash-card.blue::before  { background: #4fc3f7; }
+  .dash-card.green::before { background: #69f0ae; }
+  .dash-card.orange::before{ background: #ffab40; }
+  .dash-card.purple::before{ background: #ce93d8; }
+
+  /* 卡片头部 */
+  .dash-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .dash-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .dash-card.blue  .dash-icon { background: rgba(79,195,247,.2); }
+  .dash-card.green .dash-icon { background: rgba(103,240,174,.2); }
+  .dash-card.orange .dash-icon{ background: rgba(255,171,64,.2); }
+  .dash-card.purple .dash-icon{ background: rgba(206,147,216,.2); }
+  .dash-label { font-size: 12px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; opacity: .7; }
+
+  /* 主数字 */
+  .dash-num {
+    font-size: 40px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -1px;
+    margin-bottom: 8px;
+  }
+  .dash-num .unit { font-size: 16px; font-weight: 500; opacity: .6; margin-left: 4px; }
+
+  /* 副指标行 */
+  .dash-subs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .dash-sub {
+    display: flex; align-items: center; gap: 4px;
+    font-size: 12px; font-weight: 600;
+    background: rgba(255,255,255,.1);
+    padding: 3px 9px;
+    border-radius: 20px;
+  }
+  .dash-sub.up   { color: #69f0ae; }
+  .dash-sub.down { color: #ff5252; }
+  .dash-sub.neutral { color: rgba(255,255,255,.55); }
+
+  /* 达成率大卡片（跨2列） */
+  .dash-card.wide {
+    grid-column: span 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr 160px;
+    align-items: center;
+    gap: 0;
+  }
+  .dash-rate-block { padding: 0 16px; }
+  .dash-rate-block + .dash-rate-block { border-left: 1px solid rgba(255,255,255,.1); }
+  .dash-rate-label { font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; opacity: .6; margin-bottom: 6px; }
+  .dash-rate-val {
+    font-size: 36px; font-weight: 900; line-height: 1;
+    letter-spacing: -1px;
+  }
+  .dash-rate-compare { font-size: 11px; margin-top: 4px; opacity: .55; }
+
+  /* 环形图在宽卡最右侧 */
+  .dash-ring-area {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 100%;
+    padding: 10px 16px 10px 0;
+  }
+  .dash-ring-area svg text { font-family: Arial, sans-serif; }
+
+  /* 数字盘底栏 */
+  .dash-footer {
+    grid-column: span 3;
+    display: flex; gap: 12px;
+  }
+  .dash-foot-item {
+    flex: 1;
+    background: rgba(255,255,255,.06);
+    border-radius: 12px;
+    padding: 14px 18px;
+    display: flex; align-items: center; gap: 12px;
+    border: 1px solid rgba(255,255,255,.08);
+  }
+  .dash-foot-icon { font-size: 22px; opacity: .8; }
+  .dash-foot-text { flex: 1; }
+  .dash-foot-val { font-size: 18px; font-weight: 800; }
+  .dash-foot-label { font-size: 11px; opacity: .5; margin-top: 1px; }
+  .dash-foot-val.grn { color: #69f0ae; }
+  .dash-foot-val.red { color: #ff5252; }
+
+  /* ── 表格区 ── */
+  .table-wrap {
+    background: #fff; border-radius: 12px;
+    box-shadow: 0 1px 6px rgba(0,0,0,.08);
+    overflow: hidden;
+  }
+  .table-header-bar {
+    padding: 14px 20px; border-bottom: 1px solid #f0f0f0;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .table-header-bar h3 { font-size: 15px; font-weight: 700; color: #1a237e; }
+  .table-header-bar span { font-size: 12px; color: #aaa; }
+  .table-scroll { overflow-x: auto; }
+
+  table { width: 100%; border-collapse: collapse; min-width: 800px; }
+  thead tr { background: linear-gradient(135deg, #1a237e, #283593); }
+  thead th {
+    padding: 12px 14px; text-align: right; font-size: 12px;
+    font-weight: 700; color: #fff; letter-spacing: .3px; white-space: nowrap;
+  }
+  thead th:first-child { text-align: left; }
+  thead th.dim-col { background: rgba(255,255,255,.12); }
+
+  tbody tr { border-bottom: 1px solid #f5f5f5; transition: background .1s; }
+  tbody tr:hover { background: #f3f4ff; }
+  tbody tr.group-row { background: #e8eaf6 !important; font-weight: 700; }
+  tbody tr.total-row { background: #1a237e !important; color: #fff !important; font-weight: 700; }
+  tbody tr.total-row td { color: #fff !important; }
+
+  tbody td {
+    padding: 11px 14px; font-size: 13px; text-align: right; color: #333;
+    white-space: nowrap;
+  }
+  tbody td:first-child { text-align: left; }
+  .dim-cell { color: #1a237e; font-weight: 600; }
+  .rate-cell { font-weight: 600; }
+  .rate-over  { color: #2e7d32; }
+  .rate-under { color: #c62828; }
+  .rate-bar-wrap { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+  .rate-bar { height: 6px; border-radius: 3px; min-width: 2px; transition: width .3s; }
+  .rate-bar.over  { background: #2e7d32; }
+  .rate-bar.under { background: #c62828; }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: #bbb; }
+  .empty-state div { font-size: 40px; margin-bottom: 12px; }
+  .empty-state p { font-size: 14px; }
+
+  /* ── 响应式 ── */
+  @media(max-width:600px) {
+    .header h1 { font-size: 16px; }
+    .container { padding: 16px 12px; }
+    .kpi-value { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">📊</div>
+  <div>
+    <h1>经管年度预算 · 动态分组分析</h1>
+    <p>支持多维度筛选 · 自动分组汇总 · 达成率实时计算</p>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- 筛选面板 -->
+  <div class="filter-panel">
+    <h2>🔍 筛选条件 <span style="font-size:11px;color:#bbb;font-weight:400">（多选：Ctrl/Cmd + 点击；不选默认全部）</span></h2>
+    <div class="filter-grid">
+      <div class="filter-item">
+        <label>年月</label>
+        <div class="select-wrap">
+          <select id="f-year" multiple size="3"></select>
+        </div>
+      </div>
+      <div class="filter-item">
+        <label>SBU</label>
+        <div class="select-wrap">
+          <select id="f-sbu" multiple size="3"></select>
+        </div>
+      </div>
+      <div class="filter-item">
+        <label>产品系列</label>
+        <div class="select-wrap">
+          <select id="f-series" multiple size="3"></select>
+        </div>
+      </div>
+      <div class="filter-item">
+        <label>机种</label>
+        <div class="select-wrap">
+          <select id="f-model" multiple size="3"></select>
+        </div>
+      </div>
+    </div>
+    <div class="filter-actions">
+      <button class="btn btn-primary" onclick="applyFilter()">🔄 立即更新</button>
+      <button class="btn btn-ghost" onclick="resetFilter()">✕ 清空筛选</button>
+      <span class="filter-hint">💡 不选任何选项 = 显示全部</span>
+    </div>
+  </div>
+
+  <!-- 分组维度 -->
+  <div class="group-panel">
+    <span>📐 分组维度：</span>
+    <div id="dim-tags">
+      <span class="dim-tag active"   data-dim="年月"   onclick="toggleDim(this)">年月</span>
+      <span class="dim-tag active"   data-dim="SBU"    onclick="toggleDim(this)">SBU</span>
+      <span class="dim-tag inactive" data-dim="产品系列" onclick="toggleDim(this)">产品系列</span>
+      <span class="dim-tag inactive" data-dim="机种"   onclick="toggleDim(this)">机种</span>
+    </div>
+    <span class="group-tip">点击维度标签切换分组层级 · 至少选1个</span>
+  </div>
+
+  <!-- 数字大盘 -->
+  <div class="digital-board" id="digital-board"></div>
+
+  <!-- 数据表 -->
+  <div class="table-wrap">
+    <div class="table-header-bar">
+      <h3 id="table-title">分组汇总</h3>
+      <span id="row-count"></span>
+    </div>
+    <div class="table-scroll">
+      <table id="main-table">
+        <thead id="table-head"></thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+// 原始数据
+// ═══════════════════════════════════════════════
+const RAW = [{"年月":"202601","SBU":"SBU1","产品系列":"手机系列","机种":"Mate 70","月度预算金额":3500000,"月度实际金额":3675000,"年度预算金额":42000000,"年度实际金额":3675000},{"年月":"202601","SBU":"SBU1","产品系列":"耳机系列","机种":"FreeBuds Pro 4","月度预算金额":1200000,"月度实际金额":1152000,"年度预算金额":14400000,"年度实际金额":1152000},{"年月":"202601","SBU":"SBU2","产品系列":"冰箱系列","机种":"BCD-500","月度预算金额":800000,"月度实际金额":848000,"年度预算金额":9600000,"年度实际金额":848000},{"年月":"202601","SBU":"SBU3","产品系列":"车载导航系列","机种":"CN-200","月度预算金额":1500000,"月度实际金额":1425000,"年度预算金额":18000000,"年度实际金额":1425000},{"年月":"202602","SBU":"SBU1","产品系列":"手机系列","机种":"Mate 70","月度预算金额":3500000,"月度实际金额":3430000,"年度预算金额":42000000,"年度实际金额":7105000},{"年月":"202602","SBU":"SBU1","产品系列":"平板系列","机种":"MatePad 12","月度预算金额":1800000,"月度实际金额":1890000,"年度预算金额":21600000,"年度实际金额":1890000},{"年月":"202602","SBU":"SBU2","产品系列":"洗衣机系列","机种":"MG100","月度预算金额":600000,"月度实际金额":570000,"年度预算金额":7200000,"年度实际金额":570000},{"年月":"202602","SBU":"SBU3","产品系列":"车载娱乐系列","机种":"CE-300","月度预算金额":1000000,"月度实际金额":1050000,"年度预算金额":12000000,"年度实际金额":1050000},{"年月":"202603","SBU":"SBU1","产品系列":"手机系列","机种":"Mate 70","月度预算金额":3500000,"月度实际金额":3570000,"年度预算金额":42000000,"年度实际金额":10675000},{"年月":"202603","SBU":"SBU1","产品系列":"耳机系列","机种":"FreeBuds Pro 4","月度预算金额":1200000,"月度实际金额":1248000,"年度预算金额":14400000,"年度实际金额":2400000},{"年月":"202603","SBU":"SBU2","产品系列":"空调系列","机种":"KFR-35","月度预算金额":900000,"月度实际金额":873000,"年度预算金额":10800000,"年度实际金额":873000},{"年月":"202603","SBU":"SBU3","产品系列":"车载导航系列","机种":"CN-200","月度预算金额":1500000,"月度实际金额":1530000,"年度预算金额":18000000,"年度实际金额":2955000}];
+
+const DIMS = ['年月','SBU','产品系列','机种'];
+const VALUE_COLS = ['月度预算金额','月度实际金额','年度预算金额','年度实际金额'];
+
+// ═══════════════════════════════════════════════
+// 初始化筛选下拉
+// ═══════════════════════════════════════════════
+function initFilters() {
+  const ids = { '年月':'f-year', 'SBU':'f-sbu', '产品系列':'f-series', '机种':'f-model' };
+  DIMS.forEach(dim => {
+    const vals = [...new Set(RAW.map(r => r[dim]))].sort();
+    const sel = document.getElementById(ids[dim]);
+    vals.forEach(v => {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = v;
+      sel.appendChild(o);
+    });
+  });
+}
+
+function getSelected(id) {
+  const opts = [...document.getElementById(id).selectedOptions];
+  return opts.map(o => o.value);
+}
+
+function resetFilter() {
+  ['f-year','f-sbu','f-series','f-model'].forEach(id => {
+    const s = document.getElementById(id);
+    [...s.options].forEach(o => o.selected = false);
+  });
+  applyFilter();
+}
+
+// ═══════════════════════════════════════════════
+// 获取当前激活维度
+// ═══════════════════════════════════════════════
+function getActiveDims() {
+  return [...document.querySelectorAll('.dim-tag.active')].map(t => t.dataset.dim);
+}
+
+function toggleDim(el) {
+  const active = [...document.querySelectorAll('.dim-tag.active')];
+  if (el.classList.contains('active') && active.length <= 1) return; // 至少1个
+  el.classList.toggle('active');
+  el.classList.toggle('inactive');
+  applyFilter();
+}
+
+// ═══════════════════════════════════════════════
+// 核心：筛选 + 分组聚合
+// ═══════════════════════════════════════════════
+function applyFilter() {
+  const selYear   = getSelected('f-year');
+  const selSBU    = getSelected('f-sbu');
+  const selSeries = getSelected('f-series');
+  const selModel  = getSelected('f-model');
+
+  let data = RAW.filter(r => {
+    if (selYear.length   && !selYear.includes(r['年月']))     return false;
+    if (selSBU.length    && !selSBU.includes(r['SBU']))       return false;
+    if (selSeries.length && !selSeries.includes(r['产品系列'])) return false;
+    if (selModel.length  && !selModel.includes(r['机种']))     return false;
+    return true;
+  });
+
+  const dims = getActiveDims();
+  // 按维度列表中的顺序过滤（保证顺序）
+  const orderedDims = DIMS.filter(d => dims.includes(d));
+
+  // 分组聚合
+  const grouped = {};
+  data.forEach(r => {
+    const key = orderedDims.map(d => r[d]).join('||');
+    if (!grouped[key]) {
+      grouped[key] = { _dims: {}, _count: 0 };
+      orderedDims.forEach(d => grouped[key]._dims[d] = r[d]);
+      VALUE_COLS.forEach(c => grouped[key][c] = 0);
+    }
+    VALUE_COLS.forEach(c => grouped[key][c] += r[c]);
+    grouped[key]._count++;
+  });
+
+  const rows = Object.values(grouped);
+
+  // 排序（按维度值）
+  rows.sort((a, b) => {
+    for (const d of orderedDims) {
+      if (a._dims[d] < b._dims[d]) return -1;
+      if (a._dims[d] > b._dims[d]) return  1;
+    }
+    return 0;
+  });
+
+  // 总计行
+  const total = { _dims: { [orderedDims[0]]: '合　计' }, _isTotal: true };
+  VALUE_COLS.forEach(c => total[c] = rows.reduce((s, r) => s + r[c], 0));
+
+  renderKPI(total, data.length, rows.length);
+  renderTable(rows, total, orderedDims);
+}
+
+// ═══════════════════════════════════════════════
+// 渲染 KPI
+// ═══════════════════════════════════════════════
+function fmt(n) { return (n/10000).toLocaleString('zh-CN',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' 万'; }
+function fmtPct(a, b) { return b ? (a/b*100).toFixed(1)+'%' : '-'; }
+
+// 生成 SVG 环形进度图
+function ringChart(rate, color, size=62) {
+  const r = (size - 8) / 2;
+  const circ = 2 * Math.PI * r;
+  const pct = Math.min(rate, 1.5); // 最多显示150%
+  const dash = circ * Math.min(pct, 1);
+  const overDash = pct > 1 ? circ * (pct - 1) : 0;
+  const cx = size / 2, cy = size / 2;
+  const textColor = rate >= 1 ? '#2e7d32' : '#c62828';
+  const pctText = (rate * 100).toFixed(1) + '%';
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+      <!-- 背景圆 -->
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#f0f0f0" stroke-width="5"/>
+      <!-- 主进度弧 -->
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none"
+        stroke="${rate >= 1 ? '#2e7d32' : color}" stroke-width="5"
+        stroke-dasharray="${dash} ${circ}" stroke-dashoffset="${circ/4}"
+        stroke-linecap="round"/>
+      ${pct > 1 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none"
+        stroke="#ffd54f" stroke-width="3"
+        stroke-dasharray="${overDash} ${circ}" stroke-dashoffset="${circ/4}"
+        stroke-linecap="round"/>` : ''}
+      <!-- 中心文字 -->
+      <text x="${cx}" y="${cy + 1}" text-anchor="middle" dominant-baseline="middle"
+        font-size="${size < 60 ? 9 : 10}" font-weight="800" fill="${textColor}" font-family="Arial">${pctText}</text>
+    </svg>`;
+}
+
+function renderKPI(total, filteredCount, groupCount) {
+  const mRate = total['月度实际金额'] / (total['月度预算金额'] || 1);
+  const yRate = total['年度实际金额'] / (total['年度预算金额'] || 1);
+  const mDiff = total['月度实际金额'] - total['月度预算金额'];
+  const yDiff = total['年度实际金额'] - total['年度预算金额'];
+
+  const isUp = (d) => d >= 0;
+  const mColor = isUp(mDiff) ? '#69f0ae' : '#ff5252';
+  const yColor = isUp(yDiff) ? '#69f0ae' : '#ff5252';
+  const mRateColor = mRate >= 1 ? '#69f0ae' : '#ff5252';
+  const yRateColor = yRate >= 1 ? '#69f0ae' : '#ff5252';
+
+  // 数字格式化
+  const fmtW = (n) => (n / 10000).toLocaleString('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const fmtFull = (n) => n.toLocaleString('zh-CN');
+
+  document.getElementById('digital-board').innerHTML = `
+    <!-- 第一行：月度 -->
+    <div class="dash-card blue" style="background:linear-gradient(135deg,#0d2137 0%,#112b4e 100%);">
+      <div class="dash-header">
+        <div class="dash-icon">📋</div>
+        <div class="dash-label" style="color:#4fc3f7">月度预算</div>
+      </div>
+      <div class="dash-num" style="color:#e3f2fd;">
+        ${fmtW(total['月度预算金额'])}<span class="unit">万元</span>
+      </div>
+      <div class="dash-subs">
+        <span class="dash-sub neutral">共 ${fmtFull(total['月度预算金额'])} 元</span>
+      </div>
+    </div>
+
+    <div class="dash-card green" style="background:linear-gradient(135deg,#0d2e1a 0%,#0d3a22 100%);">
+      <div class="dash-header">
+        <div class="dash-icon">💰</div>
+        <div class="dash-label" style="color:#69f0ae;">月度实际</div>
+      </div>
+      <div class="dash-num" style="color:${mColor};">
+        ${fmtW(total['月度实际金额'])}<span class="unit">万元</span>
+      </div>
+      <div class="dash-subs">
+        <span class="dash-sub ${isUp(mDiff) ? 'up' : 'down'}">
+          ${isUp(mDiff) ? '▲' : '▼'} ${fmtW(Math.abs(mDiff))} 万 ${isUp(mDiff) ? '超' : '欠'}
+        </span>
+        <span class="dash-sub neutral">vs 预算</span>
+      </div>
+    </div>
+
+    <div class="dash-card orange wide" style="background:linear-gradient(135deg,#1a1200 0%,#2a1d00 100%);">
+      <div class="dash-rate-block">
+        <div class="dash-rate-label" style="color:#ffab40;">月度达成率</div>
+        <div class="dash-rate-val" style="color:${mRateColor};">${(mRate*100).toFixed(1)}%</div>
+        <div class="dash-rate-compare" style="color:rgba(255,255,255,.45);">预算 ${fmtW(total['月度预算金额'])} 万 · 实际 ${fmtW(total['月度实际金额'])} 万</div>
+      </div>
+      <div class="dash-rate-block">
+        <div class="dash-rate-label" style="color:#ffab40;">年度达成率</div>
+        <div class="dash-rate-val" style="color:${yRateColor};">${(yRate*100).toFixed(1)}%</div>
+        <div class="dash-rate-compare" style="color:rgba(255,255,255,.45);">预算 ${fmtW(total['年度预算金额'])} 万 · 实际 ${fmtW(total['年度实际金额'])} 万</div>
+      </div>
+      <div class="dash-ring-area">
+        ${ringChart2(mRate, yRate)}
+      </div>
+    </div>
+
+    <!-- 第二行：年度 -->
+    <div class="dash-card orange" style="background:linear-gradient(135deg,#1a0e00 0%,#2a1800 100%);">
+      <div class="dash-header">
+        <div class="dash-icon">📅</div>
+        <div class="dash-label" style="color:#ffab40;">年度预算</div>
+      </div>
+      <div class="dash-num" style="color:#ffe0b2;">
+        ${fmtW(total['年度预算金额'])}<span class="unit">万元</span>
+      </div>
+      <div class="dash-subs">
+        <span class="dash-sub neutral">共 ${fmtFull(total['年度预算金额'])} 元</span>
+      </div>
+    </div>
+
+    <div class="dash-card purple" style="background:linear-gradient(135deg,#1a0d24 0%,#2a1540 100%);">
+      <div class="dash-header">
+        <div class="dash-icon">💵</div>
+        <div class="dash-label" style="color:#ce93d8;">年度实际</div>
+      </div>
+      <div class="dash-num" style="color:${yColor};">
+        ${fmtW(total['年度实际金额'])}<span class="unit">万元</span>
+      </div>
+      <div class="dash-subs">
+        <span class="dash-sub ${isUp(yDiff) ? 'up' : 'down'}">
+          ${isUp(yDiff) ? '▲' : '▼'} ${fmtW(Math.abs(yDiff))} 万 ${isUp(yDiff) ? '超' : '欠'}
+        </span>
+        <span class="dash-sub neutral">vs 预算</span>
+      </div>
+    </div>
+
+    <!-- 底部数据范围 -->
+    <div class="dash-footer">
+      <div class="dash-foot-item">
+        <div class="dash-foot-icon">📦</div>
+        <div class="dash-foot-text">
+          <div class="dash-foot-val">${groupCount}</div>
+          <div class="dash-foot-label">分组数</div>
+        </div>
+      </div>
+      <div class="dash-foot-item">
+        <div class="dash-foot-icon">📝</div>
+        <div class="dash-foot-text">
+          <div class="dash-foot-val">${filteredCount}</div>
+          <div class="dash-foot-label">明细条数</div>
+        </div>
+      </div>
+      <div class="dash-foot-item">
+        <div class="dash-foot-icon">🏷️</div>
+        <div class="dash-foot-text">
+          <div class="dash-foot-val">${getActiveDims().join(' · ')}</div>
+          <div class="dash-foot-label">当前分组维度</div>
+        </div>
+      </div>
+      <div class="dash-foot-item">
+        <div class="dash-foot-icon">${mRate >= 1 ? '🎯' : '⚠️'}</div>
+        <div class="dash-foot-text">
+          <div class="dash-foot-val ${mRate >= 1 ? 'grn' : 'red'}">${(mRate*100).toFixed(1)}%</div>
+          <div class="dash-foot-label">月达成率</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// 双环形达成率图
+function ringChart2(mRate, yRate) {
+  const size = 110;
+  const r = 42;
+  const circ = 2 * Math.PI * r;
+  const cx = size / 2, cy = size / 2;
+  const pct1 = Math.min(mRate, 1.5);
+  const pct2 = Math.min(yRate, 1.5);
+  const dash1 = circ * Math.min(pct1, 1);
+  const dash2 = circ * Math.min(pct2, 1);
+
+  const c1 = mRate >= 1 ? '#69f0ae' : '#ff5252';
+  const c2 = yRate >= 1 ? '#69f0ae' : '#ff5252';
+  const offset1 = circ * 0.15; // 从45度开始
+  const offset2 = circ * 0.65; // 对面
+
+  return `
+  <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    <!-- 外环背景 -->
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="8"/>
+    <!-- 月度弧（主） -->
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${c1}" stroke-width="8"
+      stroke-dasharray="${dash1} ${circ}" stroke-dashoffset="${offset1}" stroke-linecap="round"/>
+    <!-- 内环背景 -->
+    <circle cx="${cx}" cy="${cy}" r="${r-12}" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="7"/>
+    <!-- 年度弧 -->
+    <circle cx="${cx}" cy="${cy}" r="${r-12}" fill="none" stroke="${c2}" stroke-width="7"
+      stroke-dasharray="${dash2} ${circ}" stroke-dashoffset="${offset2}" stroke-linecap="round"/>
+    <!-- 中心文字 -->
+    <text x="${cx}" y="${cy-6}" text-anchor="middle" font-size="13" font-weight="900" fill="white" font-family="Arial">${(mRate*100).toFixed(0)}%</text>
+    <text x="${cx}" y="${cy+10}" text-anchor="middle" font-size="9" fill="rgba(255,255,255,.45)" font-family="Arial">月达成</text>
+  </svg>`;
+}
+
+// ═══════════════════════════════════════════════
+// 渲染表格
+// ═══════════════════════════════════════════════
+function renderTable(rows, total, dims) {
+  // 表头
+  const th = s => `<th>${s}</th>`;
+  const dimHead = dims.map(d => `<th class="dim-col" style="text-align:left">${d}</th>`).join('');
+  document.getElementById('table-head').innerHTML = `
+    <tr>
+      ${dimHead}
+      ${th('月度预算金额')}${th('月度实际金额')}${th('月达成率')}
+      ${th('年度预算金额')}${th('年度实际金额')}${th('年达成率')}
+    </tr>`;
+
+  // 更新标题
+  document.getElementById('table-title').textContent = `分组维度：${dims.join(' › ')} · 汇总结果`;
+  document.getElementById('row-count').textContent = `共 ${rows.length} 个分组 · ${rows.reduce((s,r)=>s+r._count,0)} 条明细`;
+
+  if (rows.length === 0) {
+    document.getElementById('table-body').innerHTML = `
+      <tr><td colspan="${dims.length+6}">
+        <div class="empty-state"><div>📭</div><p>没有符合条件的数据，请调整筛选条件</p></div>
+      </td></tr>`;
+    return;
+  }
+
+  const rateBar = (v, max=1.2) => {
+    const pct = Math.min(v/max*100, 100);
+    const cls = v >= 1 ? 'over' : 'under';
+    return `<div class="rate-bar-wrap">
+      <span class="rate-cell ${cls}">${(v*100).toFixed(1)}%</span>
+      <div class="rate-bar ${cls}" style="width:${pct}px"></div>
+    </div>`;
+  };
+
+  const tdR = (n) => `<td>${n.toLocaleString('zh-CN')}</td>`;
+
+  // 数据行
+  let html = '';
+  rows.forEach(r => {
+    const mRate = r['月度实际金额'] / (r['月度预算金额'] || 1);
+    const yRate = r['年度实际金额'] / (r['年度预算金额'] || 1);
+    const dimCells = dims.map((d, i) => `<td class="dim-cell">${i===0 ? r._dims[d] : (r._dims[d] || '')}</td>`).join('');
+    html += `<tr>
+      ${dimCells}
+      ${tdR(r['月度预算金额'])}${tdR(r['月度实际金额'])}<td>${rateBar(mRate)}</td>
+      ${tdR(r['年度预算金额'])}${tdR(r['年度实际金额'])}<td>${rateBar(yRate)}</td>
+    </tr>`;
+  });
+
+  // 合计行
+  const mR = total['月度实际金额']/(total['月度预算金额']||1);
+  const yR = total['年度实际金额']/(total['年度预算金额']||1);
+  const emptyDims = dims.slice(1).map(()=>'<td></td>').join('');
+  html += `<tr class="total-row">
+    <td>合　计</td>${emptyDims}
+    ${tdR(total['月度预算金额'])}${tdR(total['月度实际金额'])}<td><span style="font-weight:700">${(mR*100).toFixed(1)}%</span></td>
+    ${tdR(total['年度预算金额'])}${tdR(total['年度实际金额'])}<td><span style="font-weight:700">${(yR*100).toFixed(1)}%</span></td>
+  </tr>`;
+
+  document.getElementById('table-body').innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════
+// 联动：筛选变化时自动缩减维度选项
+// ═══════════════════════════════════════════════
+function updateCascade(changedId) {
+  const selYear   = getSelected('f-year');
+  const selSBU    = getSelected('f-sbu');
+  const selSeries = getSelected('f-series');
+  const selModel  = getSelected('f-model');
+
+  const filtered = RAW.filter(r => {
+    if (selYear.length   && !selYear.includes(r['年月']))     return false;
+    if (selSBU.length    && !selSBU.includes(r['SBU']))       return false;
+    if (selSeries.length && !selSeries.includes(r['产品系列'])) return false;
+    if (selModel.length  && !selModel.includes(r['机种']))     return false;
+    return true;
+  });
+
+  // 仅对未发生变化的下拉做级联更新（避免把刚选的选项也过滤掉）
+  const map = {
+    'f-year':   '年月',
+    'f-sbu':    'SBU',
+    'f-series': '产品系列',
+    'f-model':  '机种'
+  };
+
+  Object.entries(map).forEach(([id, dim]) => {
+    if (id === changedId) return;
+    const sel = document.getElementById(id);
+    const prevSelected = getSelected(id);
+    const available = new Set(filtered.map(r => r[dim]));
+    [...sel.options].forEach(o => {
+      const inSet = available.has(o.value);
+      o.disabled = !inSet;
+      if (!inSet) o.selected = false;
+      o.style.color = inSet ? '' : '#ccc';
+    });
+    // 保留仍可用的已选项
+    [...sel.options].forEach(o => {
+      if (prevSelected.includes(o.value) && available.has(o.value)) o.selected = true;
+    });
+  });
+}
+
+// 绑定 change 事件
+['f-year','f-sbu','f-series','f-model'].forEach(id => {
+  document.getElementById(id).addEventListener('change', () => {
+    updateCascade(id);
+    applyFilter();
+  });
+});
+
+// ═══════════════════════════════════════════════
+// 启动
+// ═══════════════════════════════════════════════
+initFilters();
+applyFilter();
+</script>
+</body>
+</html>
